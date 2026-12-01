@@ -24,12 +24,13 @@ internal enum class EmployeeField(val key: String, val label: String) {
         if (text.isEmpty()) return "Este campo es obligatorio."
 
         return when (this) {
+            NAME -> if (text.length <= 60) null else "El nombre admite hasta 60 caracteres."
             EMAIL -> if (Patterns.EMAIL_ADDRESS.matcher(text).matches()) null
                 else "Escribe un correo válido."
             PHONE -> if (phoneFormat.matches(text) && text.count { it.isDigit() } in 7..15) null
                 else "Escribe un teléfono de 7 a 15 dígitos."
             SALARY -> if (salaryFormat.matches(text) && text.salaryAmount() != null) null
-                else "Escribe un monto válido con hasta dos decimales."
+                else "Escribe un monto mayor que cero con hasta dos decimales."
             START_DATE -> if (parseStartDate(text) != null) null
                 else "Usa una fecha válida en formato DD/MM/AAAA."
             else -> null
@@ -116,7 +117,7 @@ internal fun List<Employee>.matching(query: String): List<Employee> {
 }
 
 private fun String.salaryAmount(): Double? =
-    replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+    replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
 private fun dateFormat(pattern: String) =
     SimpleDateFormat(pattern, Locale.ROOT).apply {

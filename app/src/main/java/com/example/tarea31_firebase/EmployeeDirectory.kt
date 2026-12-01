@@ -1,5 +1,6 @@
 package com.example.tarea31_firebase
 
+import android.content.pm.ApplicationInfo
 import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,6 +78,44 @@ import com.example.tarea31_firebase.ui.theme.HeaderCream
 import com.example.tarea31_firebase.ui.theme.HeaderMint
 import com.example.tarea31_firebase.ui.theme.HeaderPine
 import com.example.tarea31_firebase.ui.theme.Tarea31_FirebaseTheme
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+
+@Composable
+private fun CrashlyticsTestDialog(onDismiss: () -> Unit) {
+    var recorded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Probar Crashlytics") },
+        text = {
+            Column {
+                Text("El fallo de prueba cerrará la app. Vuelve a abrirla para enviar el reporte.")
+                TextButton(
+                    onClick = {
+                        val crashlytics = FirebaseCrashlytics.getInstance()
+                        crashlytics.log("Prueba manual de error no fatal")
+                        crashlytics.recordException(IllegalStateException("Error no fatal de prueba"))
+                        recorded = true
+                    },
+                    enabled = !recorded,
+                ) {
+                    Text(if (recorded) "Error no fatal registrado" else "Registrar error no fatal")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                FirebaseCrashlytics.getInstance().log("Prueba manual de fallo fatal")
+                throw IllegalStateException("Fallo fatal de prueba")
+            }) {
+                Text("Provocar fallo")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        },
+    )
+}
 
 @Composable
 internal fun EmployeeDirectory(
@@ -88,9 +129,17 @@ internal fun EmployeeDirectory(
     onNew: () -> Unit,
     onOpen: (Employee) -> Unit,
     onRetry: () -> Unit,
+    onSignOut: (() -> Unit)? = null,
 ) {
     val visible = remember(employees, query) { employees.matching(query) }
     val focus = LocalFocusManager.current
+    val appFlags = LocalContext.current.applicationInfo.flags
+    val showCrashlyticsTest = onSignOut != null && (appFlags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    var showCrashlyticsDialog by remember { mutableStateOf(false) }
+
+    if (showCrashlyticsTest && showCrashlyticsDialog) {
+        CrashlyticsTestDialog(onDismiss = { showCrashlyticsDialog = false })
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -116,6 +165,16 @@ internal fun EmployeeDirectory(
             val compact = maxHeight < 470.dp
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 DirectoryHeader(connection, compact)
+                if (onSignOut != null) {
+                    TextButton(onClick = onSignOut, enabled = !writing) {
+                        Text("Cerrar sesión")
+                    }
+                }
+                if (showCrashlyticsTest) {
+                    TextButton(onClick = { showCrashlyticsDialog = true }, enabled = !writing) {
+                        Text("Probar Crashlytics")
+                    }
+                }
 
                 Column(
                     Modifier

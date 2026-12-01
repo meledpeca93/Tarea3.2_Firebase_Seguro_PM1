@@ -1,0 +1,4 @@
+<resources>
+    <string name="employee_notifications_channel" translatable="false">employee_updates</string>
+    <string name="employee_notifications_label">Avisos de empleados</string>
+</resources>

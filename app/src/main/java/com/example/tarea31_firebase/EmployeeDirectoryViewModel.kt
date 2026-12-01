@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseException
@@ -13,6 +16,9 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+import com.google.firebase.messaging.FirebaseMessaging
+
 
 internal enum class ConnectionStatus { CONNECTING, ONLINE, OFFLINE, UNAVAILABLE }
 
@@ -37,8 +43,22 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
     var message by mutableStateOf<String?>(null)
         private set
 
+    private val auth = FirebaseAuth.getInstance()
+    var uid by mutableStateOf<String?>(null)
+        private set
+    var authenticating by mutableStateOf(false)
+        private set
+    var authError by mutableStateOf<String?>(null)
+        private set
+    private var sessionGeneration = 0
+    private var connectionTimeout: kotlinx.coroutines.Job? = null
+    private val authListener = FirebaseAuth.AuthStateListener { syncSession(it.currentUser?.uid) }
+
     private val database = try {
-        FirebaseDatabase.getInstance("https://tarea-3-1-firebase-rtdatabase-default-rtdb.firebaseio.com/")
+        val options = FirebaseApp.getInstance().options
+        val url = options.databaseUrl
+            ?: "https://${requireNotNull(options.projectId)}-default-rtdb.firebaseio.com"
+        FirebaseDatabase.getInstance(url)
     } catch (_: DatabaseException) {
         null
     } catch (_: IllegalStateException) {
@@ -76,20 +96,75 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
     }
 
     init {
+        auth.addAuthStateListener(authListener)
+        syncSession(auth.currentUser?.uid)
+    }
+
+    private fun syncSession(nextUid: String?) {
+        if (uid == nextUid) return
+        sessionGeneration++
+        employeeRef?.removeEventListener(employeesListener)
+        connectionRef?.removeEventListener(connectionListener)
+        connectionTimeout?.cancel()
+        employees = emptyList()
+        editor = null
+        writing = false
+        hasLoaded = false
+        readError = null
+        message = null
+        connection = ConnectionStatus.CONNECTING
+        uid = nextUid
+        FirebaseCrashlytics.getInstance().setUserId(nextUid.orEmpty())
+        if (nextUid == null) return
+
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            if (auth.currentUser?.uid == nextUid) {
+                database?.getReference("usuarios")
+                    ?.child(nextUid)
+                    ?.child("fcmToken")
+                    ?.setValue(token)
+            }
+        }
+
         if (database == null) {
             connection = ConnectionStatus.UNAVAILABLE
             readError = "Revisa la configuración de Realtime Database en google-services.json."
         } else {
             connectionRef?.addValueEventListener(connectionListener)
             employeeRef?.addValueEventListener(employeesListener)
-            viewModelScope.launch {
+            connectionTimeout = viewModelScope.launch {
                 delay(4_000)
                 if (connection == ConnectionStatus.CONNECTING) connection = ConnectionStatus.OFFLINE
             }
         }
     }
 
+    fun authenticate(email: String, password: String, register: Boolean) {
+        if (authenticating || auth.currentUser != null) return
+        authError = null
+        authenticating = true
+        val task = if (register) auth.createUserWithEmailAndPassword(email, password)
+        else auth.signInWithEmailAndPassword(email, password)
+        task.addOnCompleteListener {
+            authenticating = false
+            if (!it.isSuccessful) {
+                authError = if (register) "No se pudo crear la cuenta. Revisa los datos y la conexión."
+                else "No se pudo iniciar sesión. Revisa tus credenciales y la conexión."
+            }
+        }
+    }
+
+    fun clearAuthError() {
+        authError = null
+    }
+
+    fun signOut() {
+        auth.signOut()
+        syncSession(null)
+    }
+
     fun retryRead() {
+        if (uid == null) return
         val ref = employeeRef ?: return
         readError = null
         ref.removeEventListener(employeesListener)
@@ -97,7 +172,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
     }
 
     fun openEditor(employee: Employee = Employee()) {
-        if (!writing) editor = EditorState(employee)
+        if (uid != null && !writing) editor = EditorState(employee)
     }
 
     fun closeEditor() {
@@ -128,6 +203,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
             return
         }
         val ref = writableReference() ?: return
+        val owner = uid ?: return
         val creating = employee.id.isEmpty()
         if (!creating && hasLoaded && employees.none { it.id == employee.id }) {
             message = "Este empleado ya no está en el directorio."
@@ -136,7 +212,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
 
         if (creating) {
             val child = ref.push()
-            val values = employee.copy(id = requireNotNull(child.key)).toDatabaseValues()
+            val values = employee.copy(id = requireNotNull(child.key)).toDatabaseValues() + ("uid" to owner)
             child.setValue(values, writeResult("Empleado registrado.", "No se pudo registrar al empleado."))
         } else {
             val values = employee.toDatabaseValues()
@@ -159,6 +235,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
     }
 
     private fun writableReference(): DatabaseReference? {
+        if (uid == null || auth.currentUser?.uid != uid) return null
         if (connection == ConnectionStatus.ONLINE) return employeeRef
         message = when (connection) {
             ConnectionStatus.UNAVAILABLE -> "Configura Realtime Database para guardar cambios."
@@ -170,7 +247,9 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
 
     private fun writeResult(success: String, failure: String): DatabaseReference.CompletionListener {
         writing = true
+        val generation = sessionGeneration
         return DatabaseReference.CompletionListener { error, _ ->
+            if (generation != sessionGeneration) return@CompletionListener
             writing = false
             if (error == null) closeEditor()
             message = error?.messageForUser(failure) ?: success
@@ -178,6 +257,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        auth.removeAuthStateListener(authListener)
         employeeRef?.removeEventListener(employeesListener)
         connectionRef?.removeEventListener(connectionListener)
         super.onCleared()
@@ -185,7 +265,7 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
 }
 
 private fun DatabaseError.messageForUser(fallback: String): String = when (code) {
-    DatabaseError.PERMISSION_DENIED -> "Firebase denegó el acceso. Revisa las reglas del directorio."
+    DatabaseError.PERMISSION_DENIED -> "Firebase denegó la operación. Solo el dueño puede modificar o eliminar su registro."
     DatabaseError.DISCONNECTED, DatabaseError.NETWORK_ERROR, DatabaseError.UNAVAILABLE ->
         "Sin conexión con Firebase. Comprueba tu conexión e inténtalo de nuevo."
     else -> fallback
