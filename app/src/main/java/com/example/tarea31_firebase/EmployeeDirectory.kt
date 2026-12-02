@@ -29,6 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -130,6 +134,7 @@ internal fun EmployeeDirectory(
     onOpen: (Employee) -> Unit,
     onRetry: () -> Unit,
     onSignOut: (() -> Unit)? = null,
+    onOpenMap: (() -> Unit)? = null,
 ) {
     val visible = remember(employees, query) { employees.matching(query) }
     val focus = LocalFocusManager.current
@@ -165,14 +170,37 @@ internal fun EmployeeDirectory(
             val compact = maxHeight < 470.dp
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 DirectoryHeader(connection, compact)
-                if (onSignOut != null) {
-                    TextButton(onClick = onSignOut, enabled = !writing) {
-                        Text("Cerrar sesión")
-                    }
-                }
-                if (showCrashlyticsTest) {
-                    TextButton(onClick = { showCrashlyticsDialog = true }, enabled = !writing) {
-                        Text("Probar Crashlytics")
+                if (onOpenMap != null || onSignOut != null || showCrashlyticsTest) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 704.dp).fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    ) {
+                        if (onOpenMap != null) {
+                            ScreenActionButton(
+                                icon = Icons.Filled.Place,
+                                description = "Mapa de empleados",
+                                onClick = onOpenMap,
+                                enabled = !writing,
+                                primary = true,
+                            )
+                        }
+                        if (showCrashlyticsTest) {
+                            ScreenActionButton(
+                                icon = Icons.Filled.Warning,
+                                description = "Probar Crashlytics",
+                                onClick = { showCrashlyticsDialog = true },
+                                enabled = !writing,
+                            )
+                        }
+                        if (onSignOut != null) {
+                            ScreenActionButton(
+                                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                                description = "Cerrar sesión",
+                                onClick = onSignOut,
+                                enabled = !writing,
+                            )
+                        }
                     }
                 }
 

@@ -1,6 +1,7 @@
 package com.example.tarea31_firebase
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -75,6 +82,8 @@ internal fun EmployeeEditor(
     onBack: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
+    onWorkLocation: ((Double, Double) -> Unit)? = null,
+    onViewWorkLocation: (() -> Unit)? = null,
 ) {
     val employee = state.employee
     val creating = employee.id.isEmpty()
@@ -175,11 +184,18 @@ internal fun EmployeeEditor(
                         }
                     }
                 } else {
-                    Text(
-                        "Todos los campos son obligatorios. El ID se genera al guardar.",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                    ) {
+                        Text(
+                            "Completa los datos del empleado. Puedes agregar una ubicación de trabajo antes de guardar.",
+                            modifier = Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
 
                 val status = when {
@@ -233,6 +249,57 @@ internal fun EmployeeEditor(
                     }
                 }
 
+                onWorkLocation?.let { applyLocation ->
+                    Spacer(Modifier.height(24.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.surfaceContainerHigh,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "Ubicación de trabajo",
+                                    modifier = Modifier.weight(1f).semantics { heading() },
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                if (!creating && onViewWorkLocation != null &&
+                                    employee.latitud != null && employee.longitud != null
+                                ) {
+                                    ScreenActionButton(
+                                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                        description = "Ver ubicación en el mapa",
+                                        onClick = onViewWorkLocation,
+                                        enabled = !writing,
+                                    )
+                                }
+                            }
+                            CurrentLocationButton(
+                                label = "Usar ubicación actual",
+                                explanation = "Puedes usar tu ubicación como lugar de trabajo.",
+                                enabled = !writing,
+                                onLocation = { location, _ ->
+                                    applyLocation(location.latitude, location.longitude)
+                                },
+                            )
+                            if (employee.latitud != null && employee.longitud != null) {
+                                Text(
+                                    String.format(java.util.Locale.ROOT, "%.5f, %.5f", employee.latitud, employee.longitud),
+                                    color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (!creating) {
                     Spacer(Modifier.height(24.dp))
                     HorizontalDivider(color = colors.outlineVariant)
@@ -246,14 +313,19 @@ internal fun EmployeeEditor(
                         Text(employee.id, style = MaterialTheme.typography.bodyMedium)
                     }
                     Spacer(Modifier.height(10.dp))
-                    TextButton(
+                    OutlinedButton(
                         enabled = !writing,
                         onClick = {
                             focus.clearFocus()
                             showDeleteDialog = true
                         },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, if (writing) colors.outlineVariant else colors.error),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
                     ) {
-                        Text("Eliminar empleado", color = if (writing) colors.onSurfaceVariant else colors.error)
+                        Icon(Icons.Filled.Delete, contentDescription = null)
+                        Text("Eliminar empleado", modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -269,11 +341,17 @@ internal fun EmployeeEditor(
                 TextButton(onClick = { showDeleteDialog = false }) { Text("Cancelar") }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    onDelete()
-                }) {
-                    Text("Eliminar", color = colors.error)
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        onDelete()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.error,
+                        contentColor = colors.onError,
+                    ),
+                ) {
+                    Text("Eliminar")
                 }
             },
         )

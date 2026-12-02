@@ -48,6 +48,9 @@ private val displayDate = Regex("[0-9]{2}/[0-9]{2}/[0-9]{4}")
 internal data class Employee(
     val id: String = "",
     val fields: Map<EmployeeField, String> = emptyMap(),
+
+    val latitud: Double? = null,
+    val longitud: Double? = null,
 ) {
     operator fun get(field: EmployeeField): String = fields[field].orEmpty()
 
@@ -77,6 +80,11 @@ internal data class Employee(
                 },
             )
         }
+
+        if (latitud != null && longitud != null) {
+            put("latitud", latitud)
+            put("longitud", longitud)
+        }
     }
 }
 
@@ -98,6 +106,8 @@ internal fun DataSnapshot.toEmployee(): Employee? {
                 text
             }
         },
+        latitud = (child("latitud").value as? Number)?.toDouble(),
+        longitud = (child("longitud").value as? Number)?.toDouble(),
     )
 }
 

@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,6 +18,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -122,5 +126,28 @@ internal fun EmployeeAvatar(employee: Employee?, size: Dp = 48.dp) {
         } else {
             Text(initials, color = content, style = MaterialTheme.typography.titleMedium)
         }
+    }
+}
+
+@Composable
+internal fun ScreenActionButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = if (primary) colors.primary else colors.secondaryContainer,
+            contentColor = if (primary) colors.onPrimary else colors.onSecondaryContainer,
+        ),
+    ) {
+        Icon(imageVector = icon, contentDescription = description)
     }
 }

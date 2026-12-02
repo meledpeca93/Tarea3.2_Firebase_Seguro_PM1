@@ -52,10 +52,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             Tarea31_FirebaseTheme {
                 val uid = directory.uid
+                var welcomeDismissed by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(uid) {
+                LaunchedEffect(uid, welcomeDismissed) {
                     if (
-                        uid != null &&
+                        welcomeDismissed && uid != null &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(
                             this@MainActivity,
@@ -66,7 +67,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (uid == null) {
+                if (!welcomeDismissed || uid == null) {
+                    val darkTheme = isSystemInDarkTheme()
+                    SideEffect {
+                        WindowCompat.getInsetsController(window, window.decorView)
+                            .isAppearanceLightStatusBars = welcomeDismissed && !darkTheme
+                    }
+                }
+
+                if (!welcomeDismissed) {
+                    WelcomeScreen(onContinue = { welcomeDismissed = true })
+                } else if (uid == null) {
                     AuthScreen(
                         busy = directory.authenticating,
                         error = directory.authError,
@@ -74,23 +85,29 @@ class MainActivity : ComponentActivity() {
                         onEdit = directory::clearAuthError,
                     )
                 } else {
-                    key(uid) { DirectoryContent() }
+                    key(uid) {
+                        DirectoryContent(onSignOut = {
+                            directory.signOut()
+                            welcomeDismissed = false
+                        })
+                    }
                 }
             }
         }
     }
 
     @Composable
-    private fun DirectoryContent() {
+    private fun DirectoryContent(onSignOut: () -> Unit) {
         val darkTheme = isSystemInDarkTheme()
         val editor = directory.editor
         val message = directory.message
         val snackbar = remember { SnackbarHostState() }
         var query by rememberSaveable { mutableStateOf("") }
+        var showMap by rememberSaveable { mutableStateOf(false) }
 
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView)
-                .isAppearanceLightStatusBars = editor != null && !darkTheme
+                .isAppearanceLightStatusBars = (showMap || editor != null) && !darkTheme
         }
         LaunchedEffect(message) {
             if (message != null) {
@@ -101,7 +118,17 @@ class MainActivity : ComponentActivity() {
 
         Surface(color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize()) {
-                if (editor == null) {
+                if (showMap) {
+                    EmployeeMapScreen(
+                        onBack = { showMap = false },
+                        employee = editor?.employee,
+                        employees = directory.employees,
+                        onOpenEmployee = { selected ->
+                            if (editor == null) directory.openEditor(selected)
+                            showMap = false
+                        },
+                    )
+                } else if (editor == null) {
                     EmployeeDirectory(
                         employees = directory.employees,
                         connection = directory.connection,
@@ -113,7 +140,8 @@ class MainActivity : ComponentActivity() {
                         onNew = { directory.openEditor() },
                         onOpen = directory::openEditor,
                         onRetry = directory::retryRead,
-                        onSignOut = directory::signOut,
+                        onSignOut = onSignOut,
+                            onOpenMap = { showMap = true },
                     )
                 } else {
                     EmployeeEditor(
@@ -124,6 +152,8 @@ class MainActivity : ComponentActivity() {
                         onBack = directory::closeEditor,
                         onSave = directory::save,
                         onDelete = directory::delete,
+                        onWorkLocation = directory::setWorkLocation,
+                        onViewWorkLocation = { showMap = true },
                     )
                 }
                 SnackbarHost(

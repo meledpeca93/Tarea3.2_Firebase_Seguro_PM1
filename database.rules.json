@@ -18,6 +18,12 @@
         },
         "salario": {
           ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "latitud": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "longitud": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
         }
       }
     },

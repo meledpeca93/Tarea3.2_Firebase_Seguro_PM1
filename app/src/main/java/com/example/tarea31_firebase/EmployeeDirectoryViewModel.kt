@@ -190,6 +190,19 @@ internal class EmployeeDirectoryViewModel : ViewModel() {
         )
     }
 
+    fun setWorkLocation(latitude: Double, longitude: Double) {
+        val state = editor ?: return
+        if (writing) return
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return
+
+        editor = state.copy(
+            employee = state.employee.copy(
+                latitud = latitude,
+                longitud = longitude,
+            ),
+        )
+    }
+
     fun save() {
         val state = editor ?: return
         if (writing) return
